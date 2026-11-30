@@ -16,9 +16,11 @@ FLOW_LAGS = (1, 2, 7, 14, 30)
 FEATURES = (["flow_today_cfs"] + [f"flow_lag_{n}d_cfs" for n in FLOW_LAGS] +
             ["flow_mean_3d_cfs", "flow_mean_7d_cfs", "flow_std_7d_cfs",
              "prcp_mm", "prcp_lag_1d_mm", "prcp_sum_3d_mm", "prcp_sum_7d_mm",
-             "tmax_c", "tmin_c", "snow_mm", "snwd_mm", "pressure_hpa", "pressure_change_hpa", "day_sin", "day_cos",
+             "tmax_c", "tmin_c", "snow_mm", "snwd_mm", "day_sin", "day_cos",
              "drainage_area_sqmi", "elevation_ft"])
 META = ["site_number", "feature_date", "target_date", "target_flow_cfs", "split"]
+HEADWATER_COLUMNS = [f"{fork}_{suffix}" for fork in ("west", "clear", "elm", "east")
+                     for suffix in ("prcp_mm", "prcp_lag_1d_mm", "prcp_sum_3d_mm", "prcp_sum_7d_mm")]
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -64,8 +66,6 @@ def build_examples(raw_dir: Path) -> list[dict]:
             today = wx.get(day, {})
             prcp = [number(wx.get(day - timedelta(days=n), {}).get("prcp_mm")) for n in range(7)]
             # A missing precipitation day is missing, never interpreted as zero.
-            pressure = number(today.get("pressure_hpa"))
-            previous_pressure = number(wx.get(day - timedelta(days=1), {}).get("pressure_hpa"))
             row = {"site_number": sid, "feature_date": day.isoformat(),
                    "target_date": next_day.isoformat(), "target_flow_cfs": observations[next_day],
                    "flow_today_cfs": observations[day], **lagged,
@@ -77,14 +77,57 @@ def build_examples(raw_dir: Path) -> list[dict]:
                    "prcp_sum_7d_mm": sum(prcp) if complete(prcp) else None,
                    "tmax_c": number(today.get("tmax_c")), "tmin_c": number(today.get("tmin_c")),
                    "snow_mm": number(today.get("snow_mm")), "snwd_mm": number(today.get("snwd_mm")),
-                   "pressure_hpa": pressure,
-                   "pressure_change_hpa": pressure - previous_pressure if pressure is not None and previous_pressure is not None else None,
                    "day_sin": math.sin(2 * math.pi * day.timetuple().tm_yday / 365.25),
                    "day_cos": math.cos(2 * math.pi * day.timetuple().tm_yday / 365.25),
                    "drainage_area_sqmi": number(site.get("drainage_area_sqmi")),
                    "elevation_ft": number(site.get("elevation_ft"))}
             examples.append(row)
     return sorted(examples, key=lambda row: (row["target_date"], row["site_number"]))
+
+
+def load_model_examples(data_dir: Path, require_headwater: bool = False) -> tuple[list[dict], Path | None]:
+    """Prefer the notebook's saved feature rows; otherwise rebuild from raw files.
+
+    The snapshot's split label is deliberately ignored. Each caller assigns its
+    own chronological splits after loading the same feature and target dates.
+    """
+    snapshot = data_dir / "eda_combined_notebook" / "combined_features.csv"
+    if not snapshot.exists():
+        return build_examples(data_dir / "raw"), None
+    with snapshot.open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        required = {"site_number", "feature_date", "target_date", "target_flow_cfs", *FEATURES}
+        if require_headwater:
+            required.update(HEADWATER_COLUMNS)
+        missing = required.difference(reader.fieldnames or ())
+        if missing:
+            raise ValueError(f"Notebook snapshot {snapshot} lacks required columns: {sorted(missing)}. "
+                             "Rerun eda_combined_data.ipynb from the top.")
+        rows = []
+        seen = set()
+        for source_row in reader:
+            site = source_row["site_number"]
+            feature_day = date.fromisoformat(source_row["feature_date"])
+            target_day = date.fromisoformat(source_row["target_date"])
+            if target_day != feature_day + timedelta(days=1):
+                raise ValueError(f"Notebook snapshot has a non-next-day target: {site} {target_day}")
+            key = (site, target_day)
+            if key in seen:
+                raise ValueError(f"Notebook snapshot has a duplicate target: {site} {target_day}")
+            seen.add(key)
+            target = number(source_row["target_flow_cfs"])
+            today = number(source_row["flow_today_cfs"])
+            if target is None or target < 0 or today is None or today < 0:
+                raise ValueError(f"Notebook snapshot has invalid flow: {site} {target_day}")
+            row = {"site_number": site, "feature_date": feature_day.isoformat(),
+                   "target_date": target_day.isoformat(), "target_flow_cfs": target}
+            for column in FEATURES + (HEADWATER_COLUMNS if require_headwater else []):
+                row[column] = number(source_row[column])
+            rows.append(row)
+    if not rows:
+        raise ValueError(f"Notebook snapshot is empty: {snapshot}")
+    rows.sort(key=lambda row: (row["target_date"], row["site_number"]))
+    return rows, snapshot
 
 
 def assign_splits(rows: list[dict], train_end: str | None, val_end: str | None) -> tuple[str, str]:
@@ -262,7 +305,7 @@ def main() -> int:
     try:
         if args.lstm_days < 2 or args.epochs < 1:
             parser.error("--lstm-days must be >=2 and --epochs must be >=1")
-        rows = build_examples(args.data_dir / "raw")
+        rows, source = load_model_examples(args.data_dir)
         if not rows:
             raise ValueError("No forecast examples found; run retrieve_data.py first.")
         train_end, val_end = assign_splits(rows, args.train_end, args.val_end)
@@ -270,7 +313,8 @@ def main() -> int:
         save_csv(output_dir / "model_input.csv", META + FEATURES, rows)
         (output_dir / "split_dates.json").write_text(json.dumps({"train_end": train_end, "validation_end": val_end,
                                                                   "test_end": rows[-1]["target_date"]}, indent=2))
-        print(f"Prepared {len(rows)} next-day examples; train <= {train_end}, validation <= {val_end}")
+        print(f"Prepared {len(rows)} next-day examples from {source or args.data_dir / 'raw'}; "
+              f"train <= {train_end}, validation <= {val_end}")
         if not args.prepare_only:
             train(rows, output_dir, args.lstm_days, args.epochs)
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
