@@ -6,6 +6,15 @@ daily mean discharge (USGS parameter `00060`, statistic `00003`) and NOAA
 GHCN-Daily weather. Each row forecasts the next calendar day's mean flow from
 information dated on or before the feature date.
 
+## Project layout
+
+- `notebook/` contains the five Jupyter notebooks for exploration, plots, and
+  model evaluation. Open them from this project folder or from `notebook/`.
+- `requirements/` contains the CPU, GPU, EDA, and notebook dependency files.
+- `docx/` contains the project presentation PDF.
+- `data/` holds downloaded inputs and generated results. It is ignored by Git.
+- The Python scripts and this README remain in the project folder.
+
 ## Run
 
 From this folder, with Python 3.10+:
@@ -13,7 +22,7 @@ From this folder, with Python 3.10+:
 ```bash
 python retrieve_data.py --start 2005-01-01 --end 2025-12-31
 python -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements/requirements.txt
 .venv/bin/python train_models.py
 ```
 
@@ -24,7 +33,7 @@ that package without rebuilding the environment:
 
 ```bash
 .venv/bin/python -m pip uninstall tensorflow
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements/requirements.txt
 ```
 
 The retrieval script uses only Python's standard library. Use `--output-dir`
@@ -46,12 +55,14 @@ and R² to `data/models/`, and saves fitted models under `data/models/fitted/`.
 `predictions.csv` is ordered by target date and gage, with one row per model.
 Its `persistence` rows deliberately set `predicted_cfs` to `prior_day_cfs`;
 the other rows are fitted-model forecasts for the same target date.
-Open [`notebook/plot_monthly_predictions.ipynb`](notebook/plot_monthly_predictions.ipynb) to chart actual and predicted daily flow
+Open [`notebook/plot_monthly_predictions.ipynb`](notebook/plot_monthly_predictions.ipynb)
+to chart actual and predicted daily flow
 for a chosen gage, one or more models, year, and month. Set `MODELS` to a list
 such as `["random_forest", "gradient_boosting", "persistence"]`; each model
-appears with its monthly MAE. The notebook reads the saved CSV directly. If the notebook uses this folder's
-virtual environment as its kernel, install its plotting packages with
-`.venv/bin/python -m pip install -r notebook-requirements.txt`.
+appears with its monthly MAE. The notebook reads the saved CSV directly. If it
+uses this project's virtual environment as its kernel, install its plotting
+packages with
+`.venv/bin/python -m pip install -r requirements/notebook-requirements.txt`.
 The default split uses the earliest 70% of target
 dates for training, next 15% for validation, and last 15% for testing. You can
 instead provide `--train-end YYYY-MM-DD --val-end YYYY-MM-DD`.
@@ -163,7 +174,8 @@ snapshot to a separate folder:
 .venv/bin/python compare_recurrent_models.py --output-dir data/recurrent_comparison_cleaned
 ```
 
-Open [`notebook/evaluate_recurrent_comparison.ipynb`](notebook/evaluate_recurrent_comparison.ipynb) to review this run. It verifies
+Open [`notebook/evaluate_recurrent_comparison.ipynb`](notebook/evaluate_recurrent_comparison.ipynb)
+to review this run. It verifies
 that every model and scenario has the same target dates and actual flows,
 checks the paired LSTM/GRU starting-weight hashes, recomputes the saved
 scores, and plots per-gage errors and daily predictions. The notebook saves
@@ -194,15 +206,17 @@ For a local one-seed comparison of every width against persistence, run:
 .venv/bin/python sweep_recurrent_size.py --units 16 32 64 --seeds 42 --epochs 30 --output-dir data/recurrent_widths_seed42
 ```
 
-Open [`notebook/evaluate_recurrent_widths.ipynb`](notebook/evaluate_recurrent_widths.ipynb) to inspect validation and test MAE,
+Open [`notebook/evaluate_recurrent_widths.ipynb`](notebook/evaluate_recurrent_widths.ipynb)
+to inspect validation and test MAE,
 RMSE, and high-flow MAE for 16-, 32-, and 64-unit LSTM/GRU models beside
 persistence, on the same dates. The notebook checks paired starting weights,
 target-date alignment, and validation-only width selection. This one-seed run
 does not estimate variability across seeds; the full 108-fit run remains for
 the GPU machine.
 
-The current `requirements.txt` installs TensorFlow's CPU build. For an NVIDIA
-GPU on Windows, use WSL2 Ubuntu and the separate `requirements-gpu.txt`. The
+The current `requirements/requirements.txt` installs TensorFlow's CPU build.
+For an NVIDIA GPU on Windows, use WSL2 Ubuntu and the separate
+`requirements/requirements-gpu.txt`. The
 native Windows version of current TensorFlow does not support CUDA GPU
 training. See [TensorFlow's installation guide](https://www.tensorflow.org/install/pip).
 In **PowerShell as administrator** on the GPU machine, install WSL2 if needed:
@@ -228,7 +242,7 @@ user name):
 ```bash
 tar -xzf /mnt/c/Users/YOUR_NAME/Downloads/trinity-raw.tar.gz
 python3 -m venv .venv-gpu
-.venv-gpu/bin/python -m pip install -r requirements-gpu.txt
+.venv-gpu/bin/python -m pip install -r requirements/requirements-gpu.txt
 nvidia-smi
 .venv-gpu/bin/python -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
 ```
@@ -256,7 +270,7 @@ models. It does **not** impute missing values or train a model. Install the
 plotting dependencies and run it from this folder:
 
 ```bash
-.venv/bin/python -m pip install -r eda-requirements.txt
+.venv/bin/python -m pip install -r requirements/eda-requirements.txt
 .venv/bin/python eda_combined_data.py
 ```
 
@@ -271,8 +285,10 @@ selection does not inspect validation or test targets. Use
 Correlations describe association, not causal runoff response or operational
 forecast availability.
 
-For an interactive version, open [`notebook/eda_combined_data.ipynb`](notebook/eda_combined_data.ipynb) with this folder's
-`.venv` as the Jupyter kernel. Install `notebook-requirements.txt` if the kernel
+For an interactive version, open
+[`notebook/eda_combined_data.ipynb`](notebook/eda_combined_data.ipynb) with this
+project's `.venv` as the Jupyter kernel. Install
+`requirements/notebook-requirements.txt` if the kernel
 and plotting packages are missing. Change `ANALYSIS_SPLIT`, `MAX_RAIN_LAG`, or
 `FOCUS_SITE` in the first code cell, then run all cells. It displays the tables
 and six figures inline and writes its own outputs to
@@ -292,7 +308,8 @@ The older `compare_recurrent_models.py` run is not needed.
 .venv/bin/python sweep_recurrent_size.py --units 32 --seeds 42 --epochs 30 --output-dir data/recurrent_paired_32
 ```
 
-Open [`notebook/evaluate_headwater_models.ipynb`](notebook/evaluate_headwater_models.ipynb) and run all cells. It verifies matching
+Open [`notebook/evaluate_headwater_models.ipynb`](notebook/evaluate_headwater_models.ipynb)
+and run all cells. It verifies matching
 actual flows and target dates, restricts classical predictions to dates with a
 complete recurrent sequence, and reports validation and test MAE, RMSE, R²,
 and high-flow MAE. It also plots a selected month and saves matched metrics
