@@ -46,7 +46,7 @@ and R² to `data/models/`, and saves fitted models under `data/models/fitted/`.
 `predictions.csv` is ordered by target date and gage, with one row per model.
 Its `persistence` rows deliberately set `predicted_cfs` to `prior_day_cfs`;
 the other rows are fitted-model forecasts for the same target date.
-Open `plot_monthly_predictions.ipynb` to chart actual and predicted daily flow
+Open [`notebook/plot_monthly_predictions.ipynb`](notebook/plot_monthly_predictions.ipynb) to chart actual and predicted daily flow
 for a chosen gage, one or more models, year, and month. Set `MODELS` to a list
 such as `["random_forest", "gradient_boosting", "persistence"]`; each model
 appears with its monthly MAE. The notebook reads the saved CSV directly. If the notebook uses this folder's
@@ -163,7 +163,7 @@ snapshot to a separate folder:
 .venv/bin/python compare_recurrent_models.py --output-dir data/recurrent_comparison_cleaned
 ```
 
-Open `evaluate_recurrent_comparison.ipynb` to review this run. It verifies
+Open [`notebook/evaluate_recurrent_comparison.ipynb`](notebook/evaluate_recurrent_comparison.ipynb) to review this run. It verifies
 that every model and scenario has the same target dates and actual flows,
 checks the paired LSTM/GRU starting-weight hashes, recomputes the saved
 scores, and plots per-gage errors and daily predictions. The notebook saves
@@ -194,7 +194,7 @@ For a local one-seed comparison of every width against persistence, run:
 .venv/bin/python sweep_recurrent_size.py --units 16 32 64 --seeds 42 --epochs 30 --output-dir data/recurrent_widths_seed42
 ```
 
-Open `evaluate_recurrent_widths.ipynb` to inspect validation and test MAE,
+Open [`notebook/evaluate_recurrent_widths.ipynb`](notebook/evaluate_recurrent_widths.ipynb) to inspect validation and test MAE,
 RMSE, and high-flow MAE for 16-, 32-, and 64-unit LSTM/GRU models beside
 persistence, on the same dates. The notebook checks paired starting weights,
 target-date alignment, and validation-only width selection. This one-seed run
@@ -271,7 +271,7 @@ selection does not inspect validation or test targets. Use
 Correlations describe association, not causal runoff response or operational
 forecast availability.
 
-For an interactive version, open `eda_combined_data.ipynb` with this folder's
+For an interactive version, open [`notebook/eda_combined_data.ipynb`](notebook/eda_combined_data.ipynb) with this folder's
 `.venv` as the Jupyter kernel. Install `notebook-requirements.txt` if the kernel
 and plotting packages are missing. Change `ANALYSIS_SPLIT`, `MAX_RAIN_LAG`, or
 `FOCUS_SITE` in the first code cell, then run all cells. It displays the tables
@@ -292,7 +292,7 @@ The older `compare_recurrent_models.py` run is not needed.
 .venv/bin/python sweep_recurrent_size.py --units 32 --seeds 42 --epochs 30 --output-dir data/recurrent_paired_32
 ```
 
-Open `evaluate_headwater_models.ipynb` and run all cells. It verifies matching
+Open [`notebook/evaluate_headwater_models.ipynb`](notebook/evaluate_headwater_models.ipynb) and run all cells. It verifies matching
 actual flows and target dates, restricts classical predictions to dates with a
 complete recurrent sequence, and reports validation and test MAE, RMSE, R²,
 and high-flow MAE. It also plots a selected month and saves matched metrics
